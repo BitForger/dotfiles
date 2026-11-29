@@ -117,3 +117,8 @@ data:
         text_size: xl
         format:
           timeStyle: short
+    - search:
+        provider: brave
+        focus: true
+        showSearchSuggestions: true
+        
