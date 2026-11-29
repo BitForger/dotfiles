@@ -62,7 +62,15 @@ data:
           icon: home-assistant.svg
           href: https://homeassistant.bitforger.dev
           description: Home automation dashboard
-  #    - Services:
+    - Services:
+      - Pterodactyl:
+          icon: pterodactyl.svg
+          href: https://ptero.bitforger.dev
+          description: Game server management
+          widget:
+            type: pterodactyl
+            url: https://ptero.bitforger.dev
+            key: {{ op://HomeLab Secrets/Homepage Config Secrets/Pterodactyl API Key }}
   #        - Mealie:
   #            icon: mealie.svg
   #            href: https://recipes.bitforger.dev
