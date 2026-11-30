@@ -113,12 +113,12 @@ data:
           cpu: true
           memory: true
           showLabel: true
-    - datetime:
-        text_size: xl
-        format:
-          timeStyle: short
     - search:
         provider: brave
         focus: true
         showSearchSuggestions: true
+    - datetime:
+        text_size: xl
+        format:
+          timeStyle: short
         
