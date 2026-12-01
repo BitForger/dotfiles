@@ -58,10 +58,10 @@ data:
           icon: synology.svg
           href: https://thearchive.bitforger.dev
           description: NAS
-      - Home Assistant:
-          icon: home-assistant.svg
-          href: https://homeassistant.bitforger.dev
-          description: Home automation dashboard
+      - Tailscale:
+          icon: tailscale.svg
+          href: https://login.tailscale.com/admin/machines
+          description: VPN management
     - Services:
       - Pterodactyl:
           icon: pterodactyl.svg
@@ -71,6 +71,10 @@ data:
             type: pterodactyl
             url: https://ptero.bitforger.dev
             key: {{ op://HomeLab Secrets/Homepage Config Secrets/Pterodactyl API Key }}
+      - Home Assistant:
+          icon: home-assistant.svg
+          href: https://homeassistant.bitforger.dev
+          description: Home automation dashboard
   #        - Mealie:
   #            icon: mealie.svg
   #            href: https://recipes.bitforger.dev
