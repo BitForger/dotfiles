@@ -72,7 +72,7 @@ data:
             url: https://ptero.bitforger.dev
             key: {{ op://HomeLab Secrets/Homepage Config Secrets/Pterodactyl API Key }}
       - Home Assistant:
-          icon: home-assistant
+          icon: sh-home-assistant
           href: https://homeassistant.bitforger.dev
           description: Home automation dashboard
   #        - Mealie:
