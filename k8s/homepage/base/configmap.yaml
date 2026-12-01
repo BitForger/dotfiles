@@ -25,7 +25,7 @@ data:
   services.yaml: |
     - Core Infrastructure:
       - DNS:
-          icon: adguard-home.svg
+          icon: adguard-home
           href: https://dns.bitforger.dev
           description: AdGuard Home DNS
           widget:
@@ -34,7 +34,7 @@ data:
             username: domain_master
             password: {{ op://HomeLab Secrets/Homepage Config Secrets/AdGuard DNS Password }}
       - Unifi Network Controller:
-          icon: unifi.svg
+          icon: unifi
           href: https://192.168.25.1/network/default/dashboard
           description: Network Dashboard
           widget:
@@ -43,7 +43,7 @@ data:
             username: homepage
             password: {{ op://HomeLab Secrets/Homepage Config Secrets/Unifi Console Password }}
       - NextDNS:
-          icon: nextdns.svg
+          icon: nextdns
           href: https://my.nextdns.io
           description: Upstream DNS/mobile DNS
           widget:
@@ -51,20 +51,20 @@ data:
             profile: {{ op://HomeLab Secrets/Homepage Config Secrets/NextDNS Profile }}
             key: {{ op://HomeLab Secrets/Homepage Config Secrets/NextDNS Key }}
       - Headlamp:
-          icon: headlamp.svg
+          icon: headlamp
           href: https://headlamp.bitforger.dev
           description: Headlamp control panel
       - Synology:
-          icon: synology.svg
+          icon: synology
           href: https://thearchive.bitforger.dev
           description: NAS
       - Tailscale:
-          icon: tailscale.svg
+          icon: tailscale
           href: https://login.tailscale.com/admin/machines
           description: VPN management
     - Services:
       - Pterodactyl:
-          icon: pterodactyl.svg
+          icon: pterodactyl-wings
           href: https://ptero.bitforger.dev
           description: Game server management
           widget:
@@ -72,7 +72,7 @@ data:
             url: https://ptero.bitforger.dev
             key: {{ op://HomeLab Secrets/Homepage Config Secrets/Pterodactyl API Key }}
       - Home Assistant:
-          icon: home-assistant.svg
+          icon: home-assistant
           href: https://homeassistant.bitforger.dev
           description: Home automation dashboard
   #        - Mealie:
@@ -99,6 +99,9 @@ data:
       Core Infrastructure:
         style: row
         columns: 3
+      Services:
+        style: row
+        columns: 2
     disableCollapse: true
     useEqualHeights: true
   #    providers:
