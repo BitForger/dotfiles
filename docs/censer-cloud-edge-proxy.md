@@ -170,8 +170,13 @@ Rollback: point DNS back to the home IP and re-enable the disabled UDM forwards.
 
 The app still reaches the database from the home IP, which is dynamic.
 
-- If it's a **DigitalOcean Managed Database**: add a TCP forward on the droplet bound to its **tailnet IP only**, with DB trusted sources set to the droplet. Point the app at the droplet's tailnet name. The allowlist is then static. Keep `sslmode=verify-full` working with the right server name, or use `verify-ca`.
-- Otherwise: allowlist the home IP and alert on DDNS changes, or use the provider's private networking options.
+The database is an **Aiven PostgreSQL** service (`censer-cloud-censer-cloud.k.aivencloud.com`, port 25379), not a DigitalOcean managed database. Aiven allows IP-based trusted sources.
+
+- Add the droplet's reserved IP to the Aiven service's allowed IP addresses. Keep the home IP allowlisted until cutover, then remove it.
+- Keep `sslmode` verification on. The app uses the `DATABASE_CERT` secret, so the server name must still match the certificate.
+- The app currently reaches Aiven from the home IP. Nodes egress through the home WAN IP today, so the allowlist entry stays valid while the cluster is in the DMZ.
+
+**Note:** the DMZ move broke DNS for the cluster (see the incident note in project memory), and that outage is separate from this plan.
 
 ## Repo hygiene (do first)
 
