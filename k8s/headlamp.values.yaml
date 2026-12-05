@@ -25,6 +25,7 @@ ingress:
   annotations:
     cert-manager.io/issuer: main-issuer
     cert-manager.io/issuer-kind: ClusterIssuer
+    traefik.ingress.kubernetes.io/router.entrypoints: internal  # internal VIP only (192.168.3.31)
     # Optional: Force SSL redirect if not handled globally by Traefik
     # traefik.ingress.kubernetes.io/router.tls: "true"
 

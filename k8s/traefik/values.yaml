@@ -14,9 +14,20 @@ ports:
         scheme: https
         permanent: true
   websecure:
+    # PUBLIC entrypoint (UDM port forward 80/443 -> 192.168.3.30). Only censer.cloud ingresses may use it.
     tls:
       enabled: true
       secretName: bitforger-dev-tls
+  internal:
+    # INTERNAL entrypoint, served only on the second MetalLB VIP (192.168.3.31:443). Never port-forward this VIP.
+    port: 8444
+    exposedPort: 443
+    protocol: TCP
+    expose:
+      default: false
+      internal: true
+    tls:
+      enabled: true
 
 ingressRoute:
   dashboard:
@@ -35,6 +46,7 @@ providers:
     allowExternalNameServices: true
   kubernetesIngress:
     enabled: true
+    ingressClass: traefik-external   # ignore Ingresses without an explicit class
     allowExternalNameServices: true
     publishedService:
       enabled: false
@@ -51,6 +63,11 @@ service:
     loadBalancerIP: 192.168.3.30 # this should be an IP in the MetalLB range
   loadBalancerSourceRanges: []
   externalIPs: []
+  additionalServices:
+    internal:
+      type: LoadBalancer
+      spec:
+        loadBalancerIP: 192.168.3.31 # internal-only VIP, never port-forward this
 
 dashboard:
   enabled: true

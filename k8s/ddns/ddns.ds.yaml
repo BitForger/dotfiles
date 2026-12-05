@@ -13,7 +13,7 @@ spec:
         spec:
           restartPolicy: Never
           containers:
-            - name: ddns
+            - name: ddns-apex
               image: ghcr.io/bitforger/do-ddns:latest
               env:
                 - name: DO_TOKEN
@@ -22,6 +22,18 @@ spec:
                       name: digitalocean-secret
                       key: access-token
                 - name: DOMAIN
-                  value: "bitforger.dev"
+                  value: "censer.cloud"
                 - name: RECORD_ID
-                  value: "1807538591"
+                  value: "1900850048"
+            - name: ddns-api
+              image: ghcr.io/bitforger/do-ddns:latest
+              env:
+                - name: DO_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: digitalocean-secret
+                      key: access-token
+                - name: DOMAIN
+                  value: "censer.cloud"
+                - name: RECORD_ID
+                  value: "1900851245"
