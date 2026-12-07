@@ -2,9 +2,15 @@ globalArguments:
   - "--global.sendanonymoususage=false"
   - "--global.checknewversion=false"
 
-additionalArguments:
-  - "--serversTransport.insecureSkipVerify=true"
-  - "--log.level=INFO"
+additionalArguments: []
+  # (log level is already INFO via the chart default.)
+  # NOTE: `--serversTransport.insecureSkipVerify=true` was removed on purpose. Every backend
+  # (altar-scheduler api/ui, headlamp, homepage, grafana) is plain HTTP inside the cluster, so
+  # nothing needs it, and it silently disabled certificate checks for any HTTPS backend added later.
+  # If you ever add an HTTPS backend, create a scoped ServersTransport for that one Service.
+  #
+  # NOTE: access logs are intentionally NOT enabled. /invite/<token> carries a bearer token in
+  # the path. If you enable them, drop or redact that path first.
 
 ports:
   web:
@@ -13,11 +19,36 @@ ports:
         to: websecure
         scheme: https
         permanent: true
+    transport:
+      respondingTimeouts:
+        readTimeout: 10s
+        writeTimeout: 10s
+        idleTimeout: 30s
   websecure:
     # PUBLIC entrypoint (UDM port forward 80/443 -> 192.168.3.30). Only censer.cloud ingresses may use it.
     tls:
       enabled: true
       secretName: bitforger-dev-tls
+    # Nobody upstream is trusted to set X-Forwarded-*, so Traefik overwrites any client-supplied
+    # X-Forwarded-For with the real peer address (with externalTrafficPolicy: Local below that is
+    # the true client IP). That is what the API's per-IP rate limits rely on.
+    # When the DigitalOcean/HAProxy edge goes live, add its Tailscale address here (and enable
+    # proxyProtocol for it), otherwise every client will look like the edge proxy:
+    #   forwardedHeaders: { trustedIPs: ["100.x.y.z/32"] }
+    #   proxyProtocol:    { trustedIPs: ["100.x.y.z/32"] }
+    forwardedHeaders:
+      trustedIPs: []
+      insecure: false
+    proxyProtocol:
+      trustedIPs: []
+      insecure: false
+    # Slow-client (slowloris) limits. API calls and the SPA are small, so these are generous.
+    transport:
+      respondingTimeouts:
+        readTimeout: 30s
+        writeTimeout: 60s
+        idleTimeout: 120s
+      keepAliveMaxTime: 10m
   internal:
     # INTERNAL entrypoint, served only on the second MetalLB VIP (192.168.3.31:443). Never port-forward this VIP.
     port: 8444
@@ -28,11 +59,21 @@ ports:
       internal: true
     tls:
       enabled: true
+    forwardedHeaders:
+      trustedIPs: []
+      insecure: false
+
+# The dashboard/API is off. It was reachable only on the non-exposed `traefik` entrypoint, but the
+# old IngressRoute rule `Host(..) && PathPrefix(/dashboard) || PathPrefix(/api)` also matched
+# `/api` on ANY host (&& binds tighter than ||). To re-enable temporarily, set
+# api.dashboard=true and `kubectl -n traefik port-forward deploy/traefik 8080` instead of
+# publishing an IngressRoute. The /ping health endpoint (used by the pod probes) stays enabled.
+api:
+  dashboard: false
 
 ingressRoute:
   dashboard:
-    enabled: true
-    matchRule: Host(`traefik.bitforger.dev`) && PathPrefix(`/dashboard`) || PathPrefix(`/api`)
+    enabled: false
 
 ingressClass:
   enabled: true
@@ -54,6 +95,30 @@ providers:
 rbac:
   enabled: true
 
+# Two replicas, spread across nodes, so one Pi going down does not take the public site with it
+# (required now that externalTrafficPolicy is Local: the VIP is only announced by nodes that run
+# a Traefik pod).
+deployment:
+  replicas: 2
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: traefik
+
+# Matches the Pod Security "restricted" profile enforced on the traefik namespace
+# (k8s/pod-security/namespaces.yaml). Overriding this block replaces the chart default, so the
+# existing uid/gid settings are repeated here.
+podSecurityContext:
+  runAsGroup: 65532
+  runAsNonRoot: true
+  runAsUser: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
 service:
   enabled: true
   type: LoadBalancer
@@ -61,6 +126,9 @@ service:
   labels: {}
   spec:
     loadBalancerIP: 192.168.3.30 # this should be an IP in the MetalLB range
+    # Local keeps the real client address (no SNAT to a node IP). Without it the API's per-IP
+    # rate limits collapse into one shared bucket and logs only ever show a node/pod address.
+    externalTrafficPolicy: Local
   loadBalancerSourceRanges: []
   externalIPs: []
   additionalServices:
@@ -68,6 +136,4 @@ service:
       type: LoadBalancer
       spec:
         loadBalancerIP: 192.168.3.31 # internal-only VIP, never port-forward this
-
-dashboard:
-  enabled: true
+        externalTrafficPolicy: Local

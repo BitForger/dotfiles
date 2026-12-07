@@ -1,0 +1,59 @@
+# Pod Security Admission labels for the homelab namespaces.
+#
+# These are label-only Namespace stubs. Apply them with server-side apply so only the labels are
+# owned by this file and the namespaces themselves (created by Helm) are left alone:
+#
+#   kubectl --context homelab apply --server-side --field-manager=psa -f k8s/pod-security/namespaces.yaml
+#
+# ORDER MATTERS for `traefik`: roll out k8s/traefik/values.yaml (adds seccompProfile) BEFORE
+# this file, otherwise a Traefik pod restart is rejected by the `restricted` profile.
+# Check any namespace first with:
+#   kubectl --context homelab label --dry-run=server --overwrite ns <name> pod-security.kubernetes.io/enforce=<level>
+#
+# Deliberately NOT labelled (they need privileged host access by design): kube-system,
+# metallb-system (speakers use hostNetwork), metrics-system (node-exporter uses hostPID/hostNetwork).
+# The altar-scheduler namespace is labelled by the app repo (bin/k8s/namespace.yaml).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: traefik
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: headlamp
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: homepage
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: default
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cert-manager
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
