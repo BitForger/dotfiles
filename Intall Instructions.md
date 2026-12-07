@@ -28,11 +28,18 @@ kustomize build ./k8s/metallb | kubectl apply -f -
 
 Install Traefik
 
+Helm does not upgrade CRDs shipped in a chart's `crds/` directory, so apply them first when the
+chart version changes (Gateway API CRDs are not needed: the Gateway provider is not enabled).
+
 ```sh
+helm show crds oci://ghcr.io/traefik/helm/traefik --version 43.1.0 \
+  | kubectl apply --server-side --force-conflicts -f -
+
 helm upgrade -f k8s/traefik/values.yaml \
   --install \
   --create-namespace \
   --namespace traefik \
+  --version 43.1.0 \
   traefik oci://ghcr.io/traefik/helm/traefik
 ```
 

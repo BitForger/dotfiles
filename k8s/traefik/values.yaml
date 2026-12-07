@@ -1,24 +1,29 @@
-globalArguments:
-  - "--global.sendanonymoususage=false"
-  - "--global.checknewversion=false"
+# Values for the Traefik Helm chart, v43.x (app v3.8). Chart 43 reorganised the schema:
+#   globalArguments -> global.*,  ports.<ep>.tls/redirections -> ports.<ep>.http.tls/redirections,
+#   service.type/loadBalancerSourceRanges/externalIPs -> service.spec.*
+# Pin the chart version when installing (see "Intall Instructions.md").
 
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+# NOTE: `--serversTransport.insecureSkipVerify=true` was removed on purpose. Every backend
+# (altar-scheduler api/ui, headlamp, homepage, grafana) is plain HTTP inside the cluster, so
+# nothing needs it, and it silently disabled certificate checks for any HTTPS backend added later.
+# If you ever add an HTTPS backend, create a scoped ServersTransport for that one Service.
+#
+# NOTE: access logs are intentionally NOT enabled. /invite/<token> carries a bearer token in
+# the path. If you enable them, drop or redact that path first.
 additionalArguments: []
-  # (log level is already INFO via the chart default.)
-  # NOTE: `--serversTransport.insecureSkipVerify=true` was removed on purpose. Every backend
-  # (altar-scheduler api/ui, headlamp, homepage, grafana) is plain HTTP inside the cluster, so
-  # nothing needs it, and it silently disabled certificate checks for any HTTPS backend added later.
-  # If you ever add an HTTPS backend, create a scoped ServersTransport for that one Service.
-  #
-  # NOTE: access logs are intentionally NOT enabled. /invite/<token> carries a bearer token in
-  # the path. If you enable them, drop or redact that path first.
 
 ports:
   web:
-    redirections:
-      entryPoint:
-        to: websecure
-        scheme: https
-        permanent: true
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
     transport:
       respondingTimeouts:
         readTimeout: 10s
@@ -26,9 +31,11 @@ ports:
         idleTimeout: 30s
   websecure:
     # PUBLIC entrypoint (UDM port forward 80/443 -> 192.168.3.30). Only censer.cloud ingresses may use it.
-    tls:
-      enabled: true
-      secretName: bitforger-dev-tls
+    # Certificates come from each Ingress's own `tls.secretName` (cert-manager). The old
+    # `tls.secretName: bitforger-dev-tls` here was never a valid chart key and had no effect.
+    http:
+      tls:
+        enabled: true
     # Nobody upstream is trusted to set X-Forwarded-*, so Traefik overwrites any client-supplied
     # X-Forwarded-For with the real peer address (with externalTrafficPolicy: Local below that is
     # the true client IP). That is what the API's per-IP rate limits rely on.
@@ -57,8 +64,9 @@ ports:
     expose:
       default: false
       internal: true
-    tls:
-      enabled: true
+    http:
+      tls:
+        enabled: true
     forwardedHeaders:
       trustedIPs: []
       insecure: false
@@ -109,31 +117,21 @@ topologySpreadConstraints:
       matchLabels:
         app.kubernetes.io/name: traefik
 
-# Matches the Pod Security "restricted" profile enforced on the traefik namespace
-# (k8s/pod-security/namespaces.yaml). Overriding this block replaces the chart default, so the
-# existing uid/gid settings are repeated here.
-podSecurityContext:
-  runAsGroup: 65532
-  runAsNonRoot: true
-  runAsUser: 65532
-  seccompProfile:
-    type: RuntimeDefault
+# The chart's default podSecurityContext (uid/gid 65532, runAsNonRoot, seccomp RuntimeDefault)
+# already satisfies the Pod Security "restricted" profile enforced on the traefik namespace
+# (k8s/pod-security/namespaces.yaml), so it is not overridden here.
 
 service:
   enabled: true
-  type: LoadBalancer
-  annotations: {}
-  labels: {}
   spec:
+    type: LoadBalancer
     loadBalancerIP: 192.168.3.30 # this should be an IP in the MetalLB range
     # Local keeps the real client address (no SNAT to a node IP). Without it the API's per-IP
     # rate limits collapse into one shared bucket and logs only ever show a node/pod address.
     externalTrafficPolicy: Local
-  loadBalancerSourceRanges: []
-  externalIPs: []
   additionalServices:
     internal:
-      type: LoadBalancer
       spec:
+        type: LoadBalancer
         loadBalancerIP: 192.168.3.31 # internal-only VIP, never port-forward this
         externalTrafficPolicy: Local
