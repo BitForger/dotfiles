@@ -25,6 +25,8 @@ spec:
       containers:
         - name: homepage
           securityContext:
+            runAsUser: 1001
+            runAsGroup: 1001
             allowPrivilegeEscalation: false
             runAsNonRoot: true
             capabilities:
