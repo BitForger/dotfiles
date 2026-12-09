@@ -24,15 +24,6 @@ data:
     traefik: true
   services.yaml: |
     - Core Infrastructure:
-      - DNS:
-          icon: adguard-home
-          href: https://dns.bitforger.dev
-          description: AdGuard Home DNS
-          widget:
-            type: adguard
-            url: https://dns.bitforger.dev
-            username: domain_master
-            password: {{ op://HomeLab Secrets/Homepage Config Secrets/AdGuard DNS Password }}
       - Unifi Network Controller:
           icon: unifi
           href: https://192.168.25.1/network/default/dashboard
@@ -42,6 +33,15 @@ data:
             url: https://192.168.25.1
             username: homepage
             password: {{ op://HomeLab Secrets/Homepage Config Secrets/Unifi Console Password }}
+      - DNS:
+          icon: adguard-home
+          href: https://dns.bitforger.dev
+          description: AdGuard Home DNS
+          widget:
+            type: adguard
+            url: https://dns.bitforger.dev
+            username: domain_master
+            password: {{ op://HomeLab Secrets/Homepage Config Secrets/AdGuard DNS Password }}
       - NextDNS:
           icon: nextdns
           href: https://my.nextdns.io
@@ -50,10 +50,17 @@ data:
             type: nextdns
             profile: {{ op://HomeLab Secrets/Homepage Config Secrets/NextDNS Profile }}
             key: {{ op://HomeLab Secrets/Homepage Config Secrets/NextDNS Key }}
-      - Headlamp:
-          icon: headlamp
-          href: https://headlamp.bitforger.dev
-          description: Headlamp control panel
+      - Grafana:
+          icon: grafana
+          href: https://grafana.bitforger.dev
+          description: Monitoring dashboard
+          widget:
+            type: grafana
+            version: 2
+            alerts: alertmanager
+            url: https://grafana.bitforger.dev
+            username: homepage
+            password: {{ op://HomeLab Secrets/Homepage Config Secrets/Grafana Password }}
       - Synology:
           icon: synology
           href: https://thearchive.bitforger.dev
