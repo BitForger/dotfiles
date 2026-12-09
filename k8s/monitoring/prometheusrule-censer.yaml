@@ -1,0 +1,87 @@
+# Alerts for censer.cloud. Built only from cluster-side series (Traefik, kube-state-metrics,
+# cert-manager, blackbox probes). The app exposes nothing.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: censer-cloud
+  namespace: metrics-system
+  labels:
+    release: prom-stack
+spec:
+  groups:
+    - name: censer-cloud.availability
+      rules:
+        - alert: CenserApiReplicasLow
+          expr: kube_deployment_status_replicas_available{namespace="altar-scheduler",deployment="altar-scheduler-api"} < 2
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "altar-scheduler-api has {{ $value }} available replicas (want 3)"
+        - alert: CenserApiDown
+          expr: kube_deployment_status_replicas_available{namespace="altar-scheduler",deployment="altar-scheduler-api"} == 0
+          for: 2m
+          labels: { severity: critical }
+          annotations:
+            summary: "altar-scheduler-api has no available replicas"
+        - alert: CenserUiDown
+          expr: kube_deployment_status_replicas_available{namespace="altar-scheduler",deployment="altar-scheduler-ui"} == 0
+          for: 2m
+          labels: { severity: critical }
+          annotations:
+            summary: "altar-scheduler-ui has no available replicas"
+        - alert: CenserPodRestarting
+          expr: increase(kube_pod_container_status_restarts_total{namespace="altar-scheduler"}[1h]) > 3
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $labels.pod }} restarted {{ $value }} times in 1h"
+        - alert: CenserPodOOMKilled
+          expr: kube_pod_container_status_last_terminated_reason{namespace="altar-scheduler",reason="OOMKilled"} == 1
+          for: 1m
+          labels: { severity: warning }
+          annotations:
+            summary: "{{ $labels.pod }} was OOMKilled; raise its memory limit"
+    - name: censer-cloud.traffic
+      rules:
+        - alert: CenserHigh5xxRatio
+          expr: |
+            sum(rate(traefik_service_requests_total{service=~"altar-scheduler.*",code=~"5.."}[5m]))
+            / sum(rate(traefik_service_requests_total{service=~"altar-scheduler.*"}[5m])) > 0.05
+          for: 5m
+          labels: { severity: critical }
+          annotations:
+            summary: "More than 5% of censer.cloud requests are failing with 5xx"
+        - alert: CenserHighLatency
+          expr: |
+            histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{service=~"altar-scheduler-altar-scheduler-api.*"}[5m]))) > 1
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "API p95 latency above 1s"
+        - alert: CenserRateLimitSurge
+          expr: sum(rate(traefik_service_requests_total{service=~"altar-scheduler.*",code="429"}[5m])) > 1
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "Sustained 429s on censer.cloud; possible scraping or abuse of /invite"
+    - name: censer-cloud.certs
+      rules:
+        - alert: CertificateExpiringSoon
+          expr: (certmanager_certificate_expiration_timestamp_seconds - time()) < 14 * 86400
+          for: 1h
+          labels: { severity: warning }
+          annotations:
+            summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in under 14 days"
+        - alert: CertificateNotReady
+          expr: certmanager_certificate_ready_status{condition="False"} == 1
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} is not Ready"
+    - name: censer-cloud.probes
+      rules:
+        - alert: CenserExternalProbeFailing
+          expr: probe_success{instance="https://censer.cloud/"} == 0
+          for: 5m
+          labels: { severity: critical }
+          annotations:
+            summary: "https://censer.cloud failed the blackbox probe"

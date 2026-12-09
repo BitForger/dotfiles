@@ -19,3 +19,8 @@ It expects the following environment variables:
 - RECORD_ID: the ID of the DNS A record to update
 
 This is useful for home lab setups where the public IP changes periodically and you want your domain to continue resolving to the correct address.
+
+## Monitoring
+Prometheus and Grafana (kube-prometheus-stack in `metrics-system`) monitor the `censer.cloud`
+deployment using only cluster-side data (Traefik, cert-manager, kube-state-metrics). The app
+exposes nothing. See [docs/monitoring.md](docs/monitoring.md).

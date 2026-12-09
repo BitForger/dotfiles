@@ -1,0 +1,22 @@
+# Checks the public UI end to end (DNS, TLS, Traefik, nginx). The API is deliberately not probed:
+# it has no unauthenticated health route and probing /invite would trip rate limits and logs.
+# NOTE: this resolves censer.cloud via cluster DNS and hits the WAN IP, which needs hairpin NAT on
+# the UDM. If it fails only from inside, point the target at https://192.168.3.30 with an SNI-aware
+# module or add a CoreDNS/AdGuard rewrite to 192.168.3.30.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: censer-cloud-ui
+  namespace: metrics-system
+  labels:
+    release: prom-stack
+spec:
+  jobName: censer-cloud-ui
+  interval: 60s
+  module: http_2xx
+  prober:
+    url: blackbox-prometheus-blackbox-exporter.metrics-system.svc:9115
+  targets:
+    staticConfig:
+      static:
+        - https://censer.cloud/

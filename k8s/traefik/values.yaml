@@ -100,6 +100,27 @@ providers:
     publishedService:
       enabled: false
 
+# Prometheus metrics, scraped in-cluster by the kube-prometheus-stack (release "prom-stack").
+# The `metrics` entrypoint (:9100) is pod-only: expose.default is false, so it is not on either
+# MetalLB VIP and no Ingress/IngressRoute routes to it. Nothing is published to the internet.
+# The ServiceMonitor needs the `release: prom-stack` label or Prometheus ignores it.
+metrics:
+  prometheus:
+    entryPoint: metrics
+    addEntryPointsLabels: true
+    addServicesLabels: true
+    addRoutersLabels: false   # router names embed hostnames/paths; services are enough
+    service:
+      enabled: true
+    serviceMonitor:
+      enabled: true
+      namespace: metrics-system
+      namespaceSelector:
+        matchNames: [traefik]
+      additionalLabels:
+        release: prom-stack
+      interval: 30s
+
 rbac:
   enabled: true
 

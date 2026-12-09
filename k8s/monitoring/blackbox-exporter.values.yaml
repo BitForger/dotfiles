@@ -1,0 +1,19 @@
+# helm upgrade --install blackbox prometheus-community/prometheus-blackbox-exporter \
+#   -n metrics-system -f k8s/monitoring/blackbox-exporter.values.yaml
+# Runs inside the cluster and is only reachable by Prometheus (ClusterIP, no Ingress).
+config:
+  modules:
+    http_2xx:
+      prober: http
+      timeout: 10s
+      http:
+        method: GET
+        valid_status_codes: [200]
+        preferred_ip_protocol: ip4
+        fail_if_not_ssl: true
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  allowPrivilegeEscalation: false
+  capabilities: { drop: [ALL] }
+  seccompProfile: { type: RuntimeDefault }
