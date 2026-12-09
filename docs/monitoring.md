@@ -113,10 +113,12 @@ cert-manager series are present. Traefik request series appear only after traffi
 * **Traefik metrics and PSA / NetworkPolicy.** The `traefik` namespace is PSA `restricted` and has
   no NetworkPolicy. If a default-deny is added later, allow `metrics-system` to reach TCP 9100.
 * **No app NetworkPolicy change.** `altar-scheduler` keeps `default-deny-all`. Nothing scrapes it.
-* **Blackbox probe path.** The probe resolves `censer.cloud` through cluster DNS and goes out to
-  the WAN IP, so it needs hairpin NAT on the UDM. If it fails, add a CoreDNS or AdGuard rewrite to
-  `192.168.3.30`. Only the UI is probed: the API has no unauthenticated health route, and probing
-  `/api/v1/invite/*` would hit rate limits.
+* **Blackbox probe path.** Pods cannot hairpin to the WAN IP (`108.212.105.98`), so an unmodified
+  probe times out. The exporter pins `censer.cloud` and `api.censer.cloud` to the Traefik VIP
+  `192.168.3.30` with `hostAliases`. The probe therefore covers MetalLB, Traefik, the certificate and
+  nginx, but not the WAN port forward or public DNS. Testing those needs a vantage point outside the
+  network (the edge droplet is the natural place). Only the UI is probed: the API has no
+  unauthenticated health route, and probing `/api/v1/invite/*` would hit rate limits.
 * **Access logs stay off** (invite tokens are in the path), so there is no client-IP data here.
   Adding Loki would need path redaction first.
 * **Edge proxy cutover.** Traefik will see the proxy's Tailscale address as the peer, but the

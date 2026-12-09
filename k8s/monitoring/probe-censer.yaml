@@ -1,8 +1,8 @@
 # Checks the public UI end to end (DNS, TLS, Traefik, nginx). The API is deliberately not probed:
 # it has no unauthenticated health route and probing /invite would trip rate limits and logs.
-# NOTE: this resolves censer.cloud via cluster DNS and hits the WAN IP, which needs hairpin NAT on
-# the UDM. If it fails only from inside, point the target at https://192.168.3.30 with an SNI-aware
-# module or add a CoreDNS/AdGuard rewrite to 192.168.3.30.
+# NOTE: pods cannot hairpin to the WAN IP, so the blackbox exporter pins censer.cloud to the
+# public Traefik VIP 192.168.3.30 via hostAliases (blackbox-exporter.values.yaml). This verifies
+# MetalLB, Traefik, the TLS certificate and nginx, but not the WAN port forward or public DNS.
 apiVersion: monitoring.coreos.com/v1
 kind: Probe
 metadata:

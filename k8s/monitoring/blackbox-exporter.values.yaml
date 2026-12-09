@@ -17,3 +17,13 @@ securityContext:
   allowPrivilegeEscalation: false
   capabilities: { drop: [ALL] }
   seccompProfile: { type: RuntimeDefault }
+
+# Pods cannot reach the WAN IP of censer.cloud (no hairpin NAT on the UDM: the probe times out
+# connecting to 108.212.105.98). Resolve the public names to the public Traefik VIP instead, so the
+# probe exercises DNS-independent in-cluster path: MetalLB -> Traefik -> TLS cert -> nginx.
+# It does NOT test the WAN/port-forward path; that needs a probe from outside (e.g. the edge droplet).
+hostAliases:
+  - ip: 192.168.3.30
+    hostNames:
+      - censer.cloud
+      - api.censer.cloud
