@@ -22,6 +22,9 @@ spec:
       automountServiceAccountToken: true
       dnsPolicy: ClusterFirst
       enableServiceLinks: true
+      securityContext:
+        fsGroup: 1001
+        fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: homepage
           securityContext:
@@ -44,6 +47,12 @@ spec:
               containerPort: 3000
               protocol: TCP
           volumeMounts:
+            # Homepage copies any config file it is missing (proxmox.yaml, ...) from its skeleton
+            # into /app/config at startup. The image dir is root-owned, so as uid 1001 that fails
+            # with EACCES. A writable emptyDir fixes it; the ConfigMap files are mounted over it.
+            # This mount must stay first so the file mounts below layer on top.
+            - mountPath: /app/config
+              name: config
             - mountPath: /app/config/custom.js
               name: homepage-config
               subPath: custom.js
@@ -68,11 +77,9 @@ spec:
             - mountPath: /app/config/widgets.yaml
               name: homepage-config
               subPath: widgets.yaml
-            - mountPath: /app/config/logs
-              name: logs
       volumes:
         - name: homepage-config
           configMap:
             name: homepage
-        - name: logs
+        - name: config
           emptyDir: {}
