@@ -28,7 +28,7 @@ Design choices:
 - [ ] Lower the TTL on `censer.cloud` and `api.censer.cloud` A records to 300s (DigitalOcean DNS).
 - [ ] Delete the broken `censer.cloud` AAAA record (`2600:1700:81b:581f:9c4a:96c5:6412:fb92`). The nodes have no IPv6.
 - [ ] Find out where the managed database lives and how its trusted sources are set (see Phase 6).
-- [ ] Confirm the secrets committed in this **public** repo are revoked, and move secrets out of git (see "Repo hygiene").
+- [x] Check this **public** repo for committed secrets and rotate any found (see "Repo hygiene").
 
 ## Phase 1: Tailscale in the cluster
 
@@ -178,20 +178,18 @@ The database is an **Aiven PostgreSQL** service (`censer-cloud-censer-cloud.k.ai
 
 **Note:** the DMZ move broke DNS for the cluster (see the incident note in project memory), and that outage is separate from this plan.
 
-## Repo hygiene (do first)
+## Repo hygiene
 
-This repo (`BitForger/dotfiles`) is **public** and tracks Secret manifests with values in them:
+This repo (`BitForger/dotfiles`) is **public**. These Secret manifests are tracked, but they hold only `op://` 1Password references, not values:
 
 - `k8s/cert-manager/digital-ocean-secret.yaml`
 - `k8s/ddns/ddns.secret.yaml`
 - `k8s/github-regsitry.secret.yaml`
 - `k8s/traefik-dashboard-secret.yaml`
 
-These values do not match what is currently running in the cluster, but they are in git history.
+Keep it that way: inject values with the 1Password CLI at apply time and never commit the rendered output.
 
-- [ ] Revoke and rotate the DigitalOcean tokens, the GHCR token, and the dashboard credentials, unless they were already revoked.
-- [ ] Remove the files from git and add them to `.gitignore`. Replace them with SOPS-encrypted files or 1Password CLI injection.
-- [ ] Optionally purge history with `git filter-repo`. Rotation is what actually matters.
+A K3s server token was committed in `Intall Instructions.md` (commit `3388993`). It has been removed from the file and rotated. The old value is still in git history; purging it with `git filter-repo` is optional.
 
 ## Costs
 
