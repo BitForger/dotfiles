@@ -71,8 +71,7 @@ Alertmanager sends every `warning` and `critical` alert (these and the chart's o
 Grafana does not do this: it only receives alerts from rules created in Grafana.
 
 Set it up once. Copy the webhook address from Discord (channel settings, Integrations, Webhooks; Grafana does not show
-a saved one) into 1Password: vault `HomeLab Secrets`, item `censer cloud deploy config`, new field
-`discord-webhook-url`.
+a saved one) into 1Password: vault `HomeLab Secrets`, item `Alertmanager`, field `discord webhook`.
 
 ```sh
 # 1. Create the Secret, filling in the address from 1Password.
@@ -84,7 +83,7 @@ helm upgrade prom-stack prometheus-community/kube-prometheus-stack -n metrics-sy
 
 # 3. Send a test alert. It arrives in Discord after about 30 seconds and resolves by itself.
 kubectl -n metrics-system exec alertmanager-prom-stack-kube-prometheus-alertmanager-0 -c alertmanager -- \
-  amtool alert add CenserTestAlert severity=warning --annotation=summary="Test alert, ignore" \
+  amtool alert add CenserTestAlert severity=warning --annotation='summary="Test alert, ignore"' \
   --alertmanager.url=http://localhost:9093
 ```
 
