@@ -33,6 +33,7 @@ the label `release: prom-stack`, in any namespace. Anything without that label i
 | `k8s/monitoring/dashboards/censer-cloud.yaml` | "Censer Cloud" dashboard as a ConfigMap. |
 | `k8s/monitoring/prometheusrule-censer.yaml` | Alert rules. |
 | `k8s/monitoring/alertmanager.values.yaml` | Sends alerts to Discord. |
+| `k8s/monitoring/grafana.values.yaml` | Keeps Grafana on the internal VIP. |
 | `k8s/monitoring/alertmanager-discord.secret.yaml` | Webhook Secret, filled from 1Password. |
 | `k8s/monitoring/blackbox-exporter.values.yaml` | Values for the optional blackbox exporter. |
 | `k8s/monitoring/probe-censer.yaml` | Probe for `https://censer.cloud/`. |
@@ -79,7 +80,8 @@ op inject -i k8s/monitoring/alertmanager-discord.secret.yaml | kubectl apply --s
 
 # 2. Point Alertmanager at it. Restarts Alertmanager only, not Grafana or Prometheus.
 helm upgrade prom-stack prometheus-community/kube-prometheus-stack -n metrics-system \
-  --version 91.8.1 --reuse-values -f k8s/monitoring/alertmanager.values.yaml
+  --version 91.8.1 --reuse-values \
+  -f k8s/monitoring/alertmanager.values.yaml -f k8s/monitoring/grafana.values.yaml
 
 # 3. Send a test alert. It arrives in Discord after about 30 seconds and resolves by itself.
 kubectl -n metrics-system exec alertmanager-prom-stack-kube-prometheus-alertmanager-0 -c alertmanager -- \
@@ -92,6 +94,10 @@ alertmanager` and the `prom-stack-kube-prometheus-operator` logs for a rejected 
 
 Alerts cannot be delivered if the cluster or the home internet connection is down. Catching that needs a check from
 outside the network.
+
+**Change `prom-stack` settings through values files, not by editing objects.** A `helm upgrade` overwrites edits made
+with kubectl or Headlamp. Before upgrading, compare the rendered result with the live objects (`--dry-run=server` then
+`kubectl diff`), not only with the previous release.
 
 **Grafana has no persistent storage.** Anything created in its UI, including contact points, is lost when its pod is
 replaced. Dashboards survive because they come from ConfigMaps.

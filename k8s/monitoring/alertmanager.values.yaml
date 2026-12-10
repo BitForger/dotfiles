@@ -1,7 +1,8 @@
 # Sends warning and critical alerts to Discord. Layered onto the existing prom-stack values:
 #
 #   helm upgrade prom-stack prometheus-community/kube-prometheus-stack -n metrics-system \
-#     --version 91.8.1 --reuse-values -f k8s/monitoring/alertmanager.values.yaml
+#     --version 91.8.1 --reuse-values \
+#     -f k8s/monitoring/alertmanager.values.yaml -f k8s/monitoring/grafana.values.yaml
 #
 # The webhook address is a credential and this repo is public, so it lives only in the Secret
 # `alertmanager-discord` (alertmanager-discord.secret.yaml), which Alertmanager mounts as a file.

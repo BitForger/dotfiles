@@ -1,0 +1,7 @@
+# Grafana is for the home network only: serve it on the internal VIP (192.168.3.31), never on the
+# public `websecure` entrypoint. Layered onto the existing prom-stack values with
+# alertmanager.values.yaml (docs/monitoring.md).
+grafana:
+  ingress:
+    annotations:
+      traefik.ingress.kubernetes.io/router.entrypoints: internal
