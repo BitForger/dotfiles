@@ -46,13 +46,13 @@ repository.
 ## 3. Give Flux read access to GHCR
 
 Create a GitHub **classic** personal access token with only `read:packages`, and save it in 1Password (the command
-below expects `op://HomeLab Secrets/ghcr flux read token/token`).
+below expects `op://HomeLab Secrets/GitHub Personal Access Token/credential`).
 
 ```sh
 kubectl -n flux-system create secret docker-registry ghcr-pull \
   --docker-server=ghcr.io \
   --docker-username=BitForger \
-  --docker-password="$(op read 'op://HomeLab Secrets/ghcr flux read token/token')"
+  --docker-password="$(op read 'op://HomeLab Secrets/GitHub Personal Access Token/credential')"
 ```
 
 Note the token's expiry date. When it expires, deployments stop and nothing alerts you.
@@ -64,7 +64,7 @@ Compare the published bundle with what is running:
 ```sh
 mkdir -p /tmp/bundle
 flux pull artifact oci://ghcr.io/bitforger/altar-server-scheduler/deploy:production --output /tmp/bundle \
-  --creds "BitForger:$(op read 'op://HomeLab Secrets/ghcr flux read token/token')"
+  --creds "BitForger:$(op read 'op://HomeLab Secrets/GitHub Personal Access Token/credential')"
 kubectl diff -k /tmp/bundle
 ```
 
