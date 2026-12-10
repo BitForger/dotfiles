@@ -1,12 +1,12 @@
 
 Install K3S
 ```sh
-curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="server" sh -s - --disable=traefik --disable=servicelb --node-taint 'node-role.kubernetes.io/master=true:NoSchedule'
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="v1.35.11+k3s1" INSTALL_K3S_EXEC="server" sh -s - --disable=traefik --disable=servicelb --node-taint 'node-role.kubernetes.io/master=true:NoSchedule'
 ```
 
 Join Cluster
 ```sh
-curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="v1.34.2+k3s1" K3S_TOKEN="$(op read 'op://HomeLab Secrets/K3s token/k3s agent token')" K3S_URL="https://192.168.3.10:6443" K3S_NODE_NAME="k3s-node-3" sh -
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="v1.35.11+k3s1" K3S_TOKEN="$(op read 'op://HomeLab Secrets/K3s token/k3s agent token')" K3S_URL="https://192.168.3.10:6443" K3S_NODE_NAME="k3s-node-3" sh -
 ```
 
 Install Cert Manager
