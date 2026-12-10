@@ -1,5 +1,5 @@
 # Alerts for censer.cloud. Built only from cluster-side series (Traefik, kube-state-metrics,
-# cert-manager, blackbox probes). The app exposes nothing.
+# cert-manager, blackbox probes). The app exports no metrics; the API's /readyz is only probed.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -85,3 +85,9 @@ spec:
           labels: { severity: critical }
           annotations:
             summary: "https://censer.cloud failed the blackbox probe"
+        - alert: CenserApiReadyProbeFailing
+          expr: probe_success{instance="https://api.censer.cloud/readyz"} == 0
+          for: 5m
+          labels: { severity: critical }
+          annotations:
+            summary: "https://api.censer.cloud/readyz failed the blackbox probe"
