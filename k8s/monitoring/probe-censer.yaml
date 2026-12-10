@@ -1,8 +1,9 @@
-# Checks the public UI end to end (DNS, TLS, Traefik, nginx). The API is deliberately not probed:
-# it has no unauthenticated health route and probing /invite would trip rate limits and logs.
-# NOTE: pods cannot hairpin to the WAN IP, so the blackbox exporter pins censer.cloud to the
-# public Traefik VIP 192.168.3.30 via hostAliases (blackbox-exporter.values.yaml). This verifies
-# MetalLB, Traefik, the TLS certificate and nginx, but not the WAN port forward or public DNS.
+# Probes the public UI and the API readiness route (/readyz, which fails when the API cannot reach
+# Postgres). Apply only once the API release that serves /readyz is deployed, or its alert fires.
+# NOTE: pods cannot hairpin to the WAN IP, so the blackbox exporter pins censer.cloud and
+# api.censer.cloud to the public Traefik VIP 192.168.3.30 via hostAliases
+# (blackbox-exporter.values.yaml). This verifies MetalLB, Traefik, the TLS certificates, nginx and
+# the API, but not the WAN port forward or public DNS.
 apiVersion: monitoring.coreos.com/v1
 kind: Probe
 metadata:
@@ -20,3 +21,21 @@ spec:
     staticConfig:
       static:
         - https://censer.cloud/
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: censer-cloud-api
+  namespace: metrics-system
+  labels:
+    release: prom-stack
+spec:
+  jobName: censer-cloud-api
+  interval: 60s
+  module: http_2xx
+  prober:
+    url: blackbox-prometheus-blackbox-exporter.metrics-system.svc:9115
+  targets:
+    staticConfig:
+      static:
+        - https://api.censer.cloud/readyz

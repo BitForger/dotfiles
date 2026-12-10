@@ -14,7 +14,7 @@ exists inside the cluster, and every scrape is cluster-internal.
 | cAdvisor / kubelet | CPU, memory, throttling, network per pod | None |
 | Traefik | Request rate, status codes, latency, 429s, bytes | `metrics` entrypoint `:9100` on the pod only. Not on either MetalLB VIP, not routed by any Ingress. |
 | cert-manager | Certificate expiry and readiness | None |
-| Blackbox exporter (optional) | External reachability of `https://censer.cloud/` | ClusterIP only |
+| Blackbox exporter (optional) | Reachability of `https://censer.cloud/` and `https://api.censer.cloud/readyz` | ClusterIP only |
 
 Not available without instrumenting the app or adding logs: per-handler timings, DB pool stats,
 per-user data, client IPs.
@@ -36,7 +36,7 @@ the label `release: prom-stack`, in any namespace. Anything without that label i
 | `k8s/monitoring/grafana.values.yaml` | Keeps Grafana on the internal VIP. |
 | `k8s/monitoring/alertmanager-discord.secret.yaml` | Webhook Secret, filled from 1Password. |
 | `k8s/monitoring/blackbox-exporter.values.yaml` | Values for the optional blackbox exporter. |
-| `k8s/monitoring/probe-censer.yaml` | Probe for `https://censer.cloud/`. |
+| `k8s/monitoring/probe-censer.yaml` | Probes for `https://censer.cloud/` and `https://api.censer.cloud/readyz`. |
 
 ## Dashboard
 
@@ -64,7 +64,8 @@ the ConfigMap. UI edits are lost on reload otherwise, so the ConfigMap is the so
 | CenserRateLimitSurge | > 1 req/s of 429 for 5m | warning |
 | CertificateExpiringSoon | < 14 days to expiry | warning |
 | CertificateNotReady | Certificate not Ready for 15m | warning |
-| CenserExternalProbeFailing | blackbox probe fails for 5m | critical |
+| CenserExternalProbeFailing | blackbox probe of the UI fails for 5m | critical |
+| CenserApiReadyProbeFailing | blackbox probe of the API's `/readyz` fails for 5m | critical |
 
 ## Alert delivery
 
@@ -117,11 +118,18 @@ helm upgrade cert-manager jetstack/cert-manager -n cert-manager --version v1.21.
 kubectl apply -f k8s/monitoring/dashboards/censer-cloud.yaml \
               -f k8s/monitoring/prometheusrule-censer.yaml
 
-# Optional external probe
+# Optional external probes. First deploy the API release that serves /readyz (see below).
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm upgrade --install blackbox prometheus-community/prometheus-blackbox-exporter \
   -n metrics-system -f k8s/monitoring/blackbox-exporter.values.yaml
 kubectl apply -f k8s/monitoring/probe-censer.yaml
+```
+
+**Do not apply `probe-censer.yaml` until the deployed API serves `/readyz`.** Before that release the
+route does not answer 200, so `CenserApiReadyProbeFailing` fires after 5 minutes. This must return `200`:
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' https://api.censer.cloud/readyz
 ```
 
 ## Verify
@@ -152,10 +160,12 @@ cert-manager series are present. Traefik request series appear only after traffi
 * **No app NetworkPolicy change.** `altar-scheduler` keeps `default-deny-all`. Nothing scrapes it.
 * **Blackbox probe path.** Pods cannot hairpin to the WAN IP (`108.212.105.98`), so an unmodified
   probe times out. The exporter pins `censer.cloud` and `api.censer.cloud` to the Traefik VIP
-  `192.168.3.30` with `hostAliases`. The probe therefore covers MetalLB, Traefik, the certificate and
-  nginx, but not the WAN port forward or public DNS. Testing those needs a vantage point outside the
-  network (the edge droplet is the natural place). Only the UI is probed: the API has no
-  unauthenticated health route, and probing `/api/v1/invite/*` would hit rate limits.
+  `192.168.3.30` with `hostAliases`. The probes therefore cover MetalLB, Traefik, the certificates,
+  nginx and the API, but not the WAN port forward or public DNS. Testing those needs a vantage point
+  outside the network (the edge droplet is the natural place).
+* **API probe.** Only `/readyz` is probed: it needs no login, and probing `/api/v1/invite/*` would
+  hit rate limits. It fails when the API cannot reach Postgres, so a database outage fires
+  `CenserApiReadyProbeFailing`.
 * **Access logs stay off** (invite tokens are in the path), so there is no client-IP data here.
   Adding Loki would need path redaction first.
 * **Edge proxy cutover.** Traefik will see the proxy's Tailscale address as the peer, but the
