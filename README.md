@@ -20,6 +20,9 @@ It expects the following environment variables:
 
 This is useful for home lab setups where the public IP changes periodically and you want your domain to continue resolving to the correct address.
 
+## Continuous deployment
+Flux deploys `censer.cloud` after each image build, pulling from GHCR. See [docs/flux.md](docs/flux.md).
+
 ## Monitoring
 Prometheus and Grafana (kube-prometheus-stack in `metrics-system`) monitor the `censer.cloud`
 deployment using only cluster-side data (Traefik, cert-manager, kube-state-metrics). The app

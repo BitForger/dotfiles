@@ -32,6 +32,8 @@ the label `release: prom-stack`, in any namespace. Anything without that label i
 | `k8s/cert-manager.values.yaml` | `prometheus.servicemonitor` enabled, in `metrics-system`, labelled `release: prom-stack`. |
 | `k8s/monitoring/dashboards/censer-cloud.yaml` | "Censer Cloud" dashboard as a ConfigMap. |
 | `k8s/monitoring/prometheusrule-censer.yaml` | Alert rules. |
+| `k8s/monitoring/alertmanager.values.yaml` | Sends alerts to Discord. |
+| `k8s/monitoring/alertmanager-discord.secret.yaml` | Webhook Secret, filled from 1Password. |
 | `k8s/monitoring/blackbox-exporter.values.yaml` | Values for the optional blackbox exporter. |
 | `k8s/monitoring/probe-censer.yaml` | Probe for `https://censer.cloud/`. |
 
@@ -63,7 +65,37 @@ the ConfigMap. UI edits are lost on reload otherwise, so the ConfigMap is the so
 | CertificateNotReady | Certificate not Ready for 15m | warning |
 | CenserExternalProbeFailing | blackbox probe fails for 5m | critical |
 
-Alerts only fire into Alertmanager. A notification receiver must be configured there separately.
+## Alert delivery
+
+Alertmanager sends every `warning` and `critical` alert (these and the chart's own) to Discord. A contact point in
+Grafana does not do this: it only receives alerts from rules created in Grafana.
+
+Set it up once. Copy the webhook address from Discord (channel settings, Integrations, Webhooks; Grafana does not show
+a saved one) into 1Password: vault `HomeLab Secrets`, item `censer cloud deploy config`, new field
+`discord-webhook-url`.
+
+```sh
+# 1. Create the Secret, filling in the address from 1Password.
+op inject -i k8s/monitoring/alertmanager-discord.secret.yaml | kubectl apply --server-side -f -
+
+# 2. Point Alertmanager at it. Restarts Alertmanager only, not Grafana or Prometheus.
+helm upgrade prom-stack prometheus-community/kube-prometheus-stack -n metrics-system \
+  --version 91.8.1 --reuse-values -f k8s/monitoring/alertmanager.values.yaml
+
+# 3. Send a test alert. It arrives in Discord after about 30 seconds and resolves by itself.
+kubectl -n metrics-system exec alertmanager-prom-stack-kube-prometheus-alertmanager-0 -c alertmanager -- \
+  amtool alert add CenserTestAlert severity=warning --annotation=summary="Test alert, ignore" \
+  --alertmanager.url=http://localhost:9093
+```
+
+If nothing arrives, check `kubectl -n metrics-system logs alertmanager-prom-stack-kube-prometheus-alertmanager-0 -c
+alertmanager` and the `prom-stack-kube-prometheus-operator` logs for a rejected config.
+
+Alerts cannot be delivered if the cluster or the home internet connection is down. Catching that needs a check from
+outside the network.
+
+**Grafana has no persistent storage.** Anything created in its UI, including contact points, is lost when its pod is
+replaced. Dashboards survive because they come from ConfigMaps.
 
 ## Rollout
 

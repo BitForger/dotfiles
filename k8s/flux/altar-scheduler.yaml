@@ -1,0 +1,107 @@
+# Continuous deployment for censer.cloud. Flux pulls the manifests the app's release workflow
+# publishes to GHCR and applies them. Nothing outside the cluster connects in. See docs/flux.md.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: altar-scheduler
+  namespace: flux-system
+spec:
+  interval: 1m
+  url: oci://ghcr.io/bitforger/altar-server-scheduler/deploy
+  ref:
+    # Moved by every successful build. Set a version here to roll back and hold (docs/flux.md).
+    tag: production
+  secretRef:
+    name: ghcr-pull
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: altar-scheduler
+  namespace: flux-system
+spec:
+  interval: 10m
+  sourceRef:
+    kind: OCIRepository
+    name: altar-scheduler
+  path: ./
+  prune: true
+  # Not Ready until the rollout finishes, so a stuck release shows in `flux get kustomizations`.
+  wait: true
+  timeout: 5m
+  # Apply as an account that can only manage the app's namespace, not as cluster-admin.
+  serviceAccountName: altar-scheduler-deployer
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: altar-scheduler-deployer
+  namespace: flux-system
+---
+# Add a rule here if the app starts shipping a new kind of object; Flux reports "forbidden" until then.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: altar-scheduler-deployer
+  namespace: altar-scheduler
+rules:
+  - apiGroups: [""]
+    resources: [configmaps, services, serviceaccounts]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [traefik.io]
+    resources: [middlewares]
+    verbs: [get, list, watch, create, update, patch, delete]
+  # Read-only, to follow rollout status.
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: altar-scheduler-deployer
+  namespace: altar-scheduler
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: altar-scheduler-deployer
+subjects:
+  - kind: ServiceAccount
+    name: altar-scheduler-deployer
+    namespace: flux-system
+---
+# The bundle includes the Namespace object itself (its Pod Security labels).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: altar-scheduler-namespace
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    resourceNames: [altar-scheduler]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: altar-scheduler-namespace
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: altar-scheduler-namespace
+subjects:
+  - kind: ServiceAccount
+    name: altar-scheduler-deployer
+    namespace: flux-system

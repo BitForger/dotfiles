@@ -1,0 +1,138 @@
+# Continuous deployment with Flux
+
+Flux runs in the cluster and deploys `censer.cloud` after every successful image build. GitHub Actions only pushes to
+GHCR; it holds no cluster credentials and nothing connects inward.
+
+```
+GitHub Actions (app repo)                      cluster
+  tests -> build images -> publish manifests
+                           to ghcr.io/.../deploy  <---- Flux checks every minute, then applies
+                           and tag `production`
+```
+
+The "manifests" are the app repo's `bin/k8s/`, with both images pinned to the digests that run built. The cluster
+Secret is **not** among them; you keep applying it by hand.
+
+## Before you start
+
+- The app repo changes are merged to `master`: `bin/publish-deploy-bundle.sh` and the updated
+  `.github/workflows/build-and-push.yml`.
+- `kubectl` points at `homelab`, and the `altar-scheduler` namespace and its Secrets exist (they already do).
+
+## 1. Publish the first bundle
+
+Push a version tag in the app repo:
+
+```sh
+git tag v27.2 && git push origin v27.2
+```
+
+Wait for the workflow to finish. Until Flux is installed this changes nothing in the cluster. A package named
+`altar-server-scheduler/deploy` appears under your GitHub packages.
+
+## 2. Install Flux
+
+```sh
+brew install fluxcd/tap/flux
+flux check --pre
+flux install --version=v2.10.1 --components=source-controller,kustomize-controller
+kubectl apply --server-side --field-manager=psa -f k8s/pod-security/namespaces.yaml
+flux check
+```
+
+Only the two controllers this needs are installed. There is no `flux bootstrap`: Flux gets no access to any git
+repository.
+
+## 3. Give Flux read access to GHCR
+
+Create a GitHub **classic** personal access token with only `read:packages`, and save it in 1Password (the command
+below expects `op://HomeLab Secrets/ghcr flux read token/token`).
+
+```sh
+kubectl -n flux-system create secret docker-registry ghcr-pull \
+  --docker-server=ghcr.io \
+  --docker-username=BitForger \
+  --docker-password="$(op read 'op://HomeLab Secrets/ghcr flux read token/token')"
+```
+
+Note the token's expiry date. When it expires, deployments stop and nothing alerts you.
+
+## 4. Check what will change
+
+Compare the published bundle with what is running:
+
+```sh
+mkdir -p /tmp/bundle
+flux pull artifact oci://ghcr.io/bitforger/altar-server-scheduler/deploy:production --output /tmp/bundle \
+  --creds "BitForger:$(op read 'op://HomeLab Secrets/ghcr flux read token/token')"
+kubectl diff -k /tmp/bundle
+```
+
+Expect the two `image:` lines to change and, the first time, a `prune: disabled` annotation on the namespace. Stop and
+look into anything else: Flux will overwrite it.
+
+## 5. Turn it on
+
+```sh
+kubectl apply -f k8s/flux/altar-scheduler.yaml
+flux get sources oci
+flux get kustomizations --watch
+```
+
+Both should become `Ready`. Then confirm the pods run a pinned image:
+
+```sh
+kubectl -n altar-scheduler get deploy -o jsonpath='{range .items[*]}{.spec.template.spec.containers[0].image}{"\n"}{end}'
+```
+
+## Everyday use
+
+**Deploy:** push a `v*` tag. A manual run of the build workflow deploys too, **including from a branch**.
+
+**See what is running:**
+
+```sh
+flux get sources oci          # bundle version and commit
+flux get kustomizations       # Ready, or why not
+```
+
+**Deploy now instead of waiting a minute:** `flux reconcile kustomization altar-scheduler --with-source`
+
+**Roll back:** point Flux at an earlier version. It stays there, ignoring new builds, until you point it back.
+
+```sh
+kubectl -n flux-system patch ocirepository altar-scheduler --type merge -p '{"spec":{"ref":{"tag":"v27.2"}}}'
+# later, to follow new builds again:
+kubectl -n flux-system patch ocirepository altar-scheduler --type merge -p '{"spec":{"ref":{"tag":"production"}}}'
+```
+
+Only versions published by the new workflow have a bundle, so you cannot roll back to anything before the first one.
+Rolling back does not undo database migrations.
+
+`kubectl rollout undo` and hand edits to the app's objects do not last: Flux puts the bundle's version back.
+
+**Change a secret:** from the app repo,
+
+```sh
+op inject -i bin/k8s/secret.yaml | kubectl -n altar-scheduler apply -f -
+kubectl -n altar-scheduler rollout restart deployment/altar-scheduler-api
+```
+
+The live Secret also holds `DATABASE_CERT`, which `secret.yaml` does not list. Applying the file keeps it, but a
+rebuilt cluster needs it added by hand. It also still holds an old `MONGO_URI` that nothing reads; remove it with
+`kubectl -n altar-scheduler patch secret altar-scheduler-secret --type json -p '[{"op":"remove","path":"/data/MONGO_URI"}]'`.
+
+## When something is wrong
+
+| Symptom | Likely cause |
+|---|---|
+| Source not Ready, `unauthorized` or `denied` | The `ghcr-pull` token is wrong or expired |
+| Kustomization not Ready, `forbidden` | A new kind of object needs a rule in `k8s/flux/altar-scheduler.yaml` |
+| Kustomization not Ready, health check timeout | The new pods are not becoming ready; the old ones keep serving. Check `kubectl -n altar-scheduler get pods` and roll back |
+| A build finished but nothing changed | Compare the revision in `flux get sources oci` with the build; check for a leftover rollback pin |
+
+**Stop Flux from changing anything** (for hands-on debugging): `flux suspend kustomization altar-scheduler`, and
+`flux resume kustomization altar-scheduler` afterwards.
+
+**Remove it:** `kubectl delete -f k8s/flux/altar-scheduler.yaml` would delete the app's objects first, because pruning
+is on. Run `flux suspend kustomization altar-scheduler` before deleting, which leaves the app running.
