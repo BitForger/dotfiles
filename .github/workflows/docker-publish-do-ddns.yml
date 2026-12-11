@@ -12,6 +12,12 @@ on:
     # branches: [ "main" ]
     # Publish semver tags as releases.
     tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Image tag, unique per build (e.g., v1.0.0). This build is deployed."
+        required: true
+  
 
 env:
   # Use docker.io for Docker Hub if empty
