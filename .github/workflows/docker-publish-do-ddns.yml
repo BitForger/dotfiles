@@ -15,8 +15,9 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: "Image tag, unique per build (e.g., v1.0.0). This build is deployed."
+        description: "Existing Git tag to build, or a new version to tag on main (e.g., v1.0.0)."
         required: true
+        type: string
   
 
 env:
@@ -44,6 +45,36 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Select or create release tag
+        id: release-tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE_TAG: ${{ inputs.image_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]] ||
+             ! git check-ref-format "refs/tags/$RELEASE_TAG"; then
+            echo "::error::Version must be a valid Git and Docker tag (up to 128 characters)."
+            exit 1
+          fi
+
+          if git ls-remote --exit-code --refs origin "refs/tags/$RELEASE_TAG"; then
+            git fetch --no-tags origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+            git checkout --detach "refs/tags/$RELEASE_TAG"
+          else
+            status=$?
+            if [ "$status" -ne 2 ]; then
+              exit "$status"
+            fi
+            git fetch --no-tags origin refs/heads/main
+            git checkout --detach FETCH_HEAD
+            git tag "$RELEASE_TAG"
+            git push origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+          fi
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       # Install the cosign tool except on PR
       # https://github.com/sigstore/cosign-installer
@@ -78,6 +109,14 @@ jobs:
         uses: docker/metadata-action@96383f45573cb7f253c731d3b3ab81c87ef81934 # v5.0.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=schedule
+            type=ref,event=branch,enable=${{ github.event_name != 'workflow_dispatch' }}
+            type=ref,event=tag,enable=${{ github.event_name != 'workflow_dispatch' }}
+            type=ref,event=pr
+            type=raw,value=${{ steps.release-tag.outputs.tag }},enable=${{ github.event_name == 'workflow_dispatch' }}
+          labels: |
+            org.opencontainers.image.revision=${{ steps.release-tag.outputs.revision || github.sha }}
 
       # Build and push Docker image with Buildx (don't push on PR)
       # https://github.com/docker/build-push-action
@@ -109,8 +148,66 @@ jobs:
         # against the sigstore community Fulcio instance.
         run: echo "${TAGS}" | xargs -I {} cosign sign --yes {}@${DIGEST}
       - name: Create GitHub release
-        if: ${{ github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/') }}
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') }}
         uses: softprops/action-gh-release@v2
         with:
           name: Release ${{ github.ref_name }}
           generate_release_notes: true
+      - name: Update manual release notes
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.release-tag.outputs.tag }}
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          DIGEST: ${{ steps.build-and-push.outputs.digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_exists=$(python3 - <<'PY'
+          import json
+          import os
+          import re
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          tag = os.environ["RELEASE_TAG"]
+          base = f'{os.environ["GITHUB_API_URL"]}/repos/{os.environ["GITHUB_REPOSITORY"]}/releases'
+          request = urllib.request.Request(
+              f'{base}/tags/{urllib.parse.quote(tag, safe="")}',
+              headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": f'Bearer {os.environ["GH_TOKEN"]}',
+              },
+          )
+          try:
+              with urllib.request.urlopen(request) as response:
+                  release = json.load(response)
+          except urllib.error.HTTPError as error:
+              if error.code != 404:
+                  raise
+              release = None
+
+          start = "<!-- do-ddns-image:start -->"
+          end = "<!-- do-ddns-image:end -->"
+          image = os.environ["IMAGE"]
+          section = f'{start}\nContainer image: `{image}:{tag}`\n\nDigest: `{image}@{os.environ["DIGEST"]}`\n{end}'
+          body = (release.get("body") or "") if release else ""
+          pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), re.DOTALL)
+          if pattern.search(body):
+              body = pattern.sub(lambda _: section, body, count=1)
+          else:
+              body = f"{body.rstrip()}\n\n{section}".strip()
+
+          notes = os.path.join(os.environ["RUNNER_TEMP"], "do-ddns-release-notes.md")
+          with open(notes, "w", encoding="utf-8") as file:
+              file.write(body + "\n")
+          print("true" if release else "false")
+          PY
+          )
+          if [ "$release_exists" = true ]; then
+            gh release edit "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/do-ddns-release-notes.md"
+          else
+            gh release create "$RELEASE_TAG" --verify-tag --title "Release $RELEASE_TAG" \
+              --generate-notes --notes-file "$RUNNER_TEMP/do-ddns-release-notes.md"
+          fi

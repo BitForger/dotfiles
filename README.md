@@ -20,6 +20,13 @@ It expects the following environment variables:
 
 This is useful for home lab setups where the public IP changes periodically and you want your domain to continue resolving to the correct address.
 
+To manually publish the do-ddns image, run the Docker workflow with an `image_tag`.
+If that Git tag exists, the workflow builds its commit; otherwise, it creates the tag
+on the latest `main` commit and builds it. The value must be valid as both a Git and
+Docker tag. The image is published to GHCR under that tag, and the matching GitHub
+release is created or updated with its image reference and digest. Existing release
+notes are preserved.
+
 ## Continuous deployment
 Flux deploys `censer.cloud` after each image build, pulling from GHCR. See [docs/flux.md](docs/flux.md).
 
