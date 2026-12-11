@@ -15,8 +15,8 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: "Existing Git tag to build, or a new version to tag on main (e.g., v1.0.0)."
-        required: true
+        description: "Existing Git tag or new version to tag on main. Leave blank when running from a tag."
+        required: false
         type: string
   
 
@@ -54,6 +54,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ -z "$RELEASE_TAG" ] && [ "$GITHUB_REF_TYPE" = tag ]; then
+            RELEASE_TAG=$GITHUB_REF_NAME
+          fi
+          if [ -z "$RELEASE_TAG" ]; then
+            echo "::error::Select a Git tag or enter an image tag."
+            exit 1
+          fi
           if [[ ! "$RELEASE_TAG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]] ||
              ! git check-ref-format "refs/tags/$RELEASE_TAG"; then
             echo "::error::Version must be a valid Git and Docker tag (up to 128 characters)."
