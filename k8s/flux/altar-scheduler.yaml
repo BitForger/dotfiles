@@ -13,6 +13,13 @@ spec:
     tag: production
   secretRef:
     name: ghcr-pull
+  # Only accept bundles signed (keyless cosign) by the app repo's release workflow. An unsigned or
+  # foreign bundle fails verification: Flux keeps the last good one and reports the source not Ready.
+  verify:
+    provider: cosign
+    matchOIDCIdentity:
+      - issuer: ^https://token\.actions\.githubusercontent\.com$
+        subject: ^https://github\.com/BitForger/altar-server-scheduler/\.github/workflows/build-and-push\.yml@refs/(tags/v.*|heads/master)$
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -58,7 +65,7 @@ rules:
     resources: [ingresses, networkpolicies]
     verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [traefik.io]
-    resources: [middlewares]
+    resources: [middlewares, tlsoptions]
     verbs: [get, list, watch, create, update, patch, delete]
   # Read-only, to follow rollout status.
   - apiGroups: [apps]

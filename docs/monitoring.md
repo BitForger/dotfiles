@@ -14,7 +14,7 @@ exists inside the cluster, and every scrape is cluster-internal.
 | cAdvisor / kubelet | CPU, memory, throttling, network per pod | None |
 | Traefik | Request rate, status codes, latency, 429s, bytes | `metrics` entrypoint `:9100` on the pod only. Not on either MetalLB VIP, not routed by any Ingress. |
 | cert-manager | Certificate expiry and readiness | None |
-| Blackbox exporter (optional) | Reachability of `https://censer.cloud/` and `https://api.censer.cloud/readyz` | ClusterIP only |
+| Blackbox exporter (optional) | Reachability of `https://censer.cloud/` and `https://api.censer.cloud/healthz`; API readiness via `/readyz` on the Service (in-cluster) | ClusterIP only |
 
 Not available without instrumenting the app or adding logs: per-handler timings, DB pool stats,
 per-user data, client IPs.
@@ -65,7 +65,8 @@ the ConfigMap. UI edits are lost on reload otherwise, so the ConfigMap is the so
 | CertificateExpiringSoon | < 14 days to expiry | warning |
 | CertificateNotReady | Certificate not Ready for 15m | warning |
 | CenserExternalProbeFailing | blackbox probe of the UI fails for 5m | critical |
-| CenserApiReadyProbeFailing | blackbox probe of the API's `/readyz` fails for 5m | critical |
+| CenserApiHealthProbeFailing | blackbox probe of the public `https://api.censer.cloud/healthz` fails for 5m | critical |
+| CenserApiReadyProbeFailing | in-cluster blackbox probe of the API's `/readyz` fails for 5m | critical |
 
 ## Alert delivery
 
@@ -118,18 +119,25 @@ helm upgrade cert-manager jetstack/cert-manager -n cert-manager --version v1.21.
 kubectl apply -f k8s/monitoring/dashboards/censer-cloud.yaml \
               -f k8s/monitoring/prometheusrule-censer.yaml
 
-# Optional external probes. First deploy the API release that serves /readyz (see below).
+# Optional probes. First deploy the app release whose NetworkPolicy admits the blackbox exporter (see below).
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm upgrade --install blackbox prometheus-community/prometheus-blackbox-exporter \
   -n metrics-system -f k8s/monitoring/blackbox-exporter.values.yaml
 kubectl apply -f k8s/monitoring/probe-censer.yaml
 ```
 
-**Do not apply `probe-censer.yaml` until the deployed API serves `/readyz`.** Before that release the
-route does not answer 200, so `CenserApiReadyProbeFailing` fires after 5 minutes. This must return `200`:
+**Do not apply `probe-censer.yaml` until the deployed app lets the blackbox exporter reach the API.**
+`/readyz` is not public (the app's ingress answers `404`), so it is probed on the Service, and the
+app's `api` NetworkPolicy must admit the `prometheus-blackbox-exporter` pods from `metrics-system`.
+Before that release the in-cluster probe times out and `CenserApiReadyProbeFailing` fires after
+5 minutes. Re-run the `helm upgrade` above too: it adds the `http_2xx_internal` module. The first
+command must print `200` and the probe must report `probe_success 1`:
 
 ```sh
-curl -s -o /dev/null -w '%{http_code}\n' https://api.censer.cloud/readyz
+curl -s -o /dev/null -w '%{http_code}\n' https://api.censer.cloud/healthz
+kubectl -n metrics-system port-forward svc/blackbox-prometheus-blackbox-exporter 9115 &
+curl -s 'http://localhost:9115/probe?module=http_2xx_internal&target=http://altar-scheduler-api.altar-scheduler.svc:3000/readyz' \
+  | grep '^probe_success'
 ```
 
 ## Verify
@@ -157,15 +165,18 @@ cert-manager series are present. Traefik request series appear only after traffi
   names with the query above.
 * **Traefik metrics and PSA / NetworkPolicy.** The `traefik` namespace is PSA `restricted` and has
   no NetworkPolicy. If a default-deny is added later, allow `metrics-system` to reach TCP 9100.
-* **No app NetworkPolicy change.** `altar-scheduler` keeps `default-deny-all`. Nothing scrapes it.
+* **App NetworkPolicy.** `altar-scheduler` keeps `default-deny-all`. Nothing scrapes it; the only
+  extra ingress is the blackbox exporter pods to the API on TCP 3000, for `/readyz`.
 * **Blackbox probe path.** Pods cannot hairpin to the WAN IP (`108.212.105.98`), so an unmodified
   probe times out. The exporter pins `censer.cloud` and `api.censer.cloud` to the Traefik VIP
   `192.168.3.30` with `hostAliases`. The probes therefore cover MetalLB, Traefik, the certificates,
   nginx and the API, but not the WAN port forward or public DNS. Testing those needs a vantage point
   outside the network (the edge droplet is the natural place).
-* **API probe.** Only `/readyz` is probed: it needs no login, and probing `/api/v1/invite/*` would
-  hit rate limits. It fails when the API cannot reach Postgres, so a database outage fires
-  `CenserApiReadyProbeFailing`.
+* **API probes.** The public `/healthz` (no database) checks the edge path to the API and fires
+  `CenserApiHealthProbeFailing`. `/readyz` is probed on the Service, not through Traefik, because
+  the app hides it publicly (it pings Postgres); a database outage fires
+  `CenserApiReadyProbeFailing`. Neither needs a login, and probing `/api/v1/invite/*` would hit
+  rate limits.
 * **Access logs stay off** (invite tokens are in the path), so there is no client-IP data here.
   Adding Loki would need path redaction first.
 * **Edge proxy cutover.** Traefik will see the proxy's Tailscale address as the peer, but the

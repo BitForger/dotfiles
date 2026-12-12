@@ -11,6 +11,14 @@ config:
         valid_status_codes: [200]
         preferred_ip_protocol: ip4
         fail_if_not_ssl: true
+    # In-cluster Service targets (plain HTTP, never through Traefik), e.g. the API's /readyz.
+    http_2xx_internal:
+      prober: http
+      timeout: 5s
+      http:
+        method: GET
+        valid_status_codes: [200]
+        preferred_ip_protocol: ip4
 securityContext:
   runAsNonRoot: true
   runAsUser: 65534

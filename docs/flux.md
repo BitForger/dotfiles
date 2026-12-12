@@ -87,7 +87,10 @@ kubectl -n altar-scheduler get deploy -o jsonpath='{range .items[*]}{.spec.templ
 
 ## Everyday use
 
-**Deploy:** push a `v*` tag. A manual run of the build workflow deploys too, **including from a branch**.
+**Deploy:** push a `v*` tag. A manual run of the build workflow from `master` deploys too. A manual run from any
+other branch still publishes a signed bundle, but Flux rejects it: the OCIRepository only accepts bundles signed by
+the release workflow on a `v*` tag or `master` (`spec.verify`). `flux get sources oci` then shows the source not
+Ready with a verification error, and the last good version keeps running.
 
 **See what is running:**
 

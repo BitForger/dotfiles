@@ -1,5 +1,8 @@
-# Probes the public UI and the API readiness route (/readyz, which fails when the API cannot reach
-# Postgres). Apply only once the API release that serves /readyz is deployed, or its alert fires.
+# Probes the public UI, the public API uptime route (/healthz, no database) and, inside the
+# cluster, the API readiness route (/readyz, which fails when the API cannot reach Postgres).
+# /readyz is not public (the app's ingress answers 404), so it is probed on the Service; the app's
+# `api` NetworkPolicy lets the blackbox exporter pods reach TCP 3000. Apply only once the app
+# release with that NetworkPolicy is deployed, or the readiness probe times out and its alert fires.
 # NOTE: pods cannot hairpin to the WAN IP, so the blackbox exporter pins censer.cloud and
 # api.censer.cloud to the public Traefik VIP 192.168.3.30 via hostAliases
 # (blackbox-exporter.values.yaml). This verifies MetalLB, Traefik, the TLS certificates, nginx and
@@ -38,4 +41,22 @@ spec:
   targets:
     staticConfig:
       static:
-        - https://api.censer.cloud/readyz
+        - https://api.censer.cloud/healthz
+---
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: censer-cloud-api-ready
+  namespace: metrics-system
+  labels:
+    release: prom-stack
+spec:
+  jobName: censer-cloud-api-ready
+  interval: 60s
+  module: http_2xx_internal
+  prober:
+    url: blackbox-prometheus-blackbox-exporter.metrics-system.svc:9115
+  targets:
+    staticConfig:
+      static:
+        - http://altar-scheduler-api.altar-scheduler.svc:3000/readyz

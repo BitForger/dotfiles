@@ -85,9 +85,15 @@ spec:
           labels: { severity: critical }
           annotations:
             summary: "https://censer.cloud failed the blackbox probe"
-        - alert: CenserApiReadyProbeFailing
-          expr: probe_success{instance="https://api.censer.cloud/readyz"} == 0
+        - alert: CenserApiHealthProbeFailing
+          expr: probe_success{instance="https://api.censer.cloud/healthz"} == 0
           for: 5m
           labels: { severity: critical }
           annotations:
-            summary: "https://api.censer.cloud/readyz failed the blackbox probe"
+            summary: "https://api.censer.cloud/healthz failed the blackbox probe (API unreachable from the edge)"
+        - alert: CenserApiReadyProbeFailing
+          expr: probe_success{instance="http://altar-scheduler-api.altar-scheduler.svc:3000/readyz"} == 0
+          for: 5m
+          labels: { severity: critical }
+          annotations:
+            summary: "The API's /readyz failed the in-cluster blackbox probe (API cannot reach Postgres)"
