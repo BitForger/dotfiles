@@ -1,7 +1,7 @@
 
 Install K3S
 ```sh
-curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="v1.35.11+k3s1" INSTALL_K3S_EXEC="server" sh -s - --disable=traefik --disable=servicelb --node-taint 'node-role.kubernetes.io/master=true:NoSchedule'
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="v1.35.11+k3s1" INSTALL_K3S_EXEC="server" sh -s - --disable=traefik --disable=servicelb --secrets-encryption --node-taint 'node-role.kubernetes.io/master=true:NoSchedule'
 ```
 
 Join Cluster
