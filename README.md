@@ -33,6 +33,10 @@ selected ref. The tag must be valid as both a Git and Docker tag. The image is
 published to GHCR under that tag, and the matching GitHub release is created or updated
 with its image reference and digest. Existing release notes are preserved.
 
+The scheduled build (monthly) releases the next patch of the highest `v*` version and
+also tags the image `nightly`. No build publishes `latest`: the CronJob in
+`k8s/ddns/ddns.ds.yaml` pins a version, so change it there to deploy a newer one.
+
 GitHub runs the workflow definition stored at the selected ref, so older tags may not
 support tag selection with a blank input. To build those tags, run the current workflow
 from `main` and enter the tag in `image_tag` instead.

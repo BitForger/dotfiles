@@ -14,7 +14,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: ddns-apex
-              image: ghcr.io/bitforger/do-ddns:latest
+              image: ghcr.io/bitforger/do-ddns:v27.0.1
               env:
                 - name: DO_TOKEN
                   valueFrom:
@@ -26,7 +26,7 @@ spec:
                 - name: RECORD_ID
                   value: "1900850048"
             - name: ddns-api
-              image: ghcr.io/bitforger/do-ddns:latest
+              image: ghcr.io/bitforger/do-ddns:v27.0.1
               env:
                 - name: DO_TOKEN
                   valueFrom:

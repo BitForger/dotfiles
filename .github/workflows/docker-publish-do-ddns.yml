@@ -48,12 +48,19 @@ jobs:
 
       - name: Select or create release tag
         id: release-tag
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
         env:
           RELEASE_TAG: ${{ inputs.image_tag }}
         shell: bash
         run: |
           set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            # Scheduled builds release the next patch of the highest version (v27.0 -> v27.0.1).
+            highest=$(git ls-remote --refs origin 'refs/tags/v*' | sed 's|.*refs/tags/||' |
+              grep -E '^v[0-9]+\.[0-9]+(\.[0-9]+)?$' | sort -V | tail -n 1)
+            IFS=. read -r major minor patch <<< "$highest"
+            RELEASE_TAG="$major.$minor.$((${patch:-0} + 1))"
+          fi
           if [ -z "$RELEASE_TAG" ] && [ "$GITHUB_REF_TYPE" = tag ]; then
             RELEASE_TAG=$GITHUB_REF_NAME
           fi
@@ -116,12 +123,13 @@ jobs:
         uses: docker/metadata-action@96383f45573cb7f253c731d3b3ab81c87ef81934 # v5.0.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          flavor: latest=false
           tags: |
             type=schedule
             type=ref,event=branch,enable=${{ github.event_name != 'workflow_dispatch' }}
             type=ref,event=tag,enable=${{ github.event_name != 'workflow_dispatch' }}
             type=ref,event=pr
-            type=raw,value=${{ steps.release-tag.outputs.tag }},enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=raw,value=${{ steps.release-tag.outputs.tag }},enable=${{ steps.release-tag.outputs.tag != '' }}
           labels: |
             org.opencontainers.image.revision=${{ steps.release-tag.outputs.revision || github.sha }}
 
@@ -160,8 +168,8 @@ jobs:
         with:
           name: Release ${{ github.ref_name }}
           generate_release_notes: true
-      - name: Update manual release notes
-        if: github.event_name == 'workflow_dispatch'
+      - name: Update versioned release notes
+        if: steps.release-tag.outputs.tag != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ steps.release-tag.outputs.tag }}
