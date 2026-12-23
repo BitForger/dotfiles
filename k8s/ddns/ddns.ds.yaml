@@ -12,9 +12,21 @@ spec:
       template:
         spec:
           restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
           containers:
             - name: ddns-apex
               image: ghcr.io/bitforger/do-ddns:v27.0.1
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
               env:
                 - name: DO_TOKEN
                   valueFrom:
@@ -27,6 +39,11 @@ spec:
                   value: "1900850048"
             - name: ddns-api
               image: ghcr.io/bitforger/do-ddns:v27.0.1
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
               env:
                 - name: DO_TOKEN
                   valueFrom:
