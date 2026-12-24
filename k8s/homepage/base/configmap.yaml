@@ -32,7 +32,7 @@ data:
             type: unifi
             url: https://192.168.25.1
             username: homepage
-            password: {{ op://HomeLab Secrets/Homepage Config Secrets/Unifi Console Password }}
+            password: '{{ "{{HOMEPAGE_VAR_UNIFI_PASSWORD}}" }}'
       - DNS:
           icon: adguard-home
           href: https://dns.bitforger.dev
@@ -41,15 +41,15 @@ data:
             type: adguard
             url: https://dns.bitforger.dev
             username: domain_master
-            password: {{ op://HomeLab Secrets/Homepage Config Secrets/AdGuard DNS Password }}
+            password: '{{ "{{HOMEPAGE_VAR_ADGUARD_PASSWORD}}" }}'
       - NextDNS:
           icon: nextdns
           href: https://my.nextdns.io
           description: Upstream DNS/mobile DNS
           widget:
             type: nextdns
-            profile: {{ op://HomeLab Secrets/Homepage Config Secrets/NextDNS Profile }}
-            key: {{ op://HomeLab Secrets/Homepage Config Secrets/NextDNS Key }}
+            profile: '{{ "{{HOMEPAGE_VAR_NEXTDNS_PROFILE}}" }}'
+            key: '{{ "{{HOMEPAGE_VAR_NEXTDNS_KEY}}" }}'
       - Grafana:
           icon: grafana
           href: https://grafana.bitforger.dev
@@ -60,7 +60,7 @@ data:
             alerts: alertmanager
             url: https://grafana.bitforger.dev
             username: homepage
-            password: {{ op://HomeLab Secrets/Homepage Config Secrets/Grafana Password }}
+            password: '{{ "{{HOMEPAGE_VAR_GRAFANA_PASSWORD}}" }}'
       - Synology:
           icon: synology
           href: https://thearchive.bitforger.dev
@@ -77,7 +77,7 @@ data:
           widget:
             type: pterodactyl
             url: https://ptero.bitforger.dev
-            key: {{ op://HomeLab Secrets/Homepage Config Secrets/Pterodactyl API Key }}
+            key: '{{ "{{HOMEPAGE_VAR_PTERODACTYL_KEY}}" }}'
       - Home Assistant:
           icon: sh-home-assistant
           href: https://homeassistant.bitforger.dev
@@ -90,7 +90,7 @@ data:
   #              type: mealie
   #              version: 2
   #              url: https://recipes.bitforger.dev
-  #              key: {{ op://HomeLab Secrets/Homepage Config Secrets/Mealie Password }}
+  #              key: '{{ "{{HOMEPAGE_VAR_MEALIE_KEY}}" }}'
 
   settings.yaml: |
     background:
