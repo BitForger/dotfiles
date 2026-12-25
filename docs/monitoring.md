@@ -34,6 +34,7 @@ the label `release: prom-stack`, in any namespace. Anything without that label i
 | `k8s/monitoring/prometheusrule-censer.yaml` | Alert rules. |
 | `k8s/monitoring/alertmanager.values.yaml` | Sends alerts to Discord. |
 | `k8s/monitoring/grafana.values.yaml` | Keeps Grafana on the internal VIP. |
+| `k8s/monitoring/k3s.values.yaml` | Turns off monitoring for components K3s runs inside its own process. |
 | `k8s/monitoring/alertmanager-discord.secret.yaml` | Webhook Secret, filled from 1Password. |
 | `k8s/monitoring/blackbox-exporter.values.yaml` | Values for the optional blackbox exporter. |
 | `k8s/monitoring/probe-censer.yaml` | Probes for `https://censer.cloud/` and `https://api.censer.cloud/readyz`. |
@@ -83,7 +84,7 @@ op inject -i k8s/monitoring/alertmanager-discord.secret.yaml | kubectl apply --s
 # 2. Point Alertmanager at it. Restarts Alertmanager only, not Grafana or Prometheus.
 helm upgrade prom-stack prometheus-community/kube-prometheus-stack -n metrics-system \
   --version 91.8.1 --reuse-values \
-  -f k8s/monitoring/alertmanager.values.yaml -f k8s/monitoring/grafana.values.yaml
+  -f k8s/monitoring/alertmanager.values.yaml -f k8s/monitoring/grafana.values.yaml -f k8s/monitoring/k3s.values.yaml
 
 # 3. Send a test alert. It arrives in Discord after about 30 seconds and resolves by itself.
 kubectl -n metrics-system exec alertmanager-prom-stack-kube-prometheus-alertmanager-0 -c alertmanager -- \

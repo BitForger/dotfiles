@@ -1,0 +1,8 @@
+# k3s runs the proxy, controller manager and scheduler inside its own process, so the stack cannot
+# scrape them. This removes their scrape targets, alerts and dashboards.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
